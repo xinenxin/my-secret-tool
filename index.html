@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>双向密码机</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- 引入 CryptoJS (用于 AES 加密) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+    <!-- 引入 React -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="bg-black text-green-500 font-sans selection:bg-green-500/30 selection:text-black min-h-screen flex items-center justify-center p-4">
+    <div id="root" class="w-full max-w-md"></div>
+
+    <script type="text/babel">
+        const { useState } = React;
+
+        const App = () => {
+            // tab: 'encrypt' (加密) 或 'decrypt' (解密)
+            const [activeTab, setActiveTab] = useState('encrypt');
+
+            // --- 加密状态 ---
+            const [encryptText, setEncryptText] = useState('');
+            const [encryptPin, setEncryptPin] = useState('');
+            const [cipherText, setCipherText] = useState('');
+            const [encryptError, setEncryptError] = useState('');
+
+            // --- 解密状态 ---
+            const [decryptText, setDecryptText] = useState('');
+            const [decryptPin, setDecryptPin] = useState('');
+            const [plainText, setPlainText] = useState('');
+            const [decryptError, setDecryptError] = useState('');
+
+            // 加密逻辑
+            const handleEncrypt = () => {
+                if (!encryptText.trim()) {
+                    setEncryptError("请输入要发送的内容");
+                    return;
+                }
+                if (!encryptPin || !/^\d+$/.test(encryptPin)) {
+                    setEncryptError("请设置纯数字密码");
+                    return;
+                }
+                setEncryptError('');
+
+                try {
+                    // AES 加密
+                    const encrypted = CryptoJS.AES.encrypt(encryptText, encryptPin).toString();
+                    
+                    // 直接输出纯密文，去掉所有提示语
+                    setCipherText(encrypted);
+                } catch (err) {
+                    setEncryptError("加密失败");
+                }
+            };
+
+            const copyCipher = () => {
+                try {
+                    // 创建一个隐藏的文本域用于复制
+                    const textArea = document.createElement("textarea");
+                    textArea.value = cipherText;
+                    
+                    // 将其移出屏幕可见区域
+                    textArea.style.position = "fixed";
+                    textArea.style.left = "-999999px";
+                    textArea.style.top = "-999999px";
+                    
+                    document.body.appendChild(textArea);
+                    textArea.focus();
+                    textArea.select();
+                    
+                    // 执行传统的复制命令，避免 clipboard API 在 iframe 中被拦截
+                    const successful = document.execCommand('copy');
+                    document.body.removeChild(textArea);
+                    
+                    if (successful) {
+                        alert('✅ 乱码已复制！直接去微信粘贴发给朋友吧。');
+                    } else {
+                        alert('❌ 复制失败，请手动全选复制。');
+                    }
+                } catch (err) {
+                    alert('❌ 复制失败，请手动全选复制。');
+                }
+            };
+
+            // 解密逻辑
+            const handleDecrypt = () => {
+                if (!decryptText.trim()) {
+                    setDecryptError("请粘贴你收到的乱码");
+                    return;
+                }
+                if (!decryptPin || !/^\d+$/.test(decryptPin)) {
+                    setDecryptError("请输入纯数字密码");
+                    return;
+                }
+                setDecryptError('');
+                setPlainText('');
+
+                try {
+                    // 尝试从用户粘贴的完整文本中提取真正的 AES 密文 (U2FsdGVkX1 打头的部分)
+                    // 如果用户连带提示语一起复制了，我们要提取出核心乱码
+                    let coreCipher = decryptText;
+                    const match = decryptText.match(/U2FsdGVkX1[a-zA-Z0-9/+=]+/);
+                    if (match) {
+                        coreCipher = match[0];
+                    }
+
+                    const bytes = CryptoJS.AES.decrypt(coreCipher, decryptPin);
+                    const originalText = bytes.toString(CryptoJS.enc.Utf8);
+
+                    if (!originalText) {
+                        throw new Error('解密为空，大概率密码错误');
+                    }
+                    
+                    setPlainText(originalText);
+                } catch (err) {
+                    setDecryptError("解密失败：密码错误或乱码不完整");
+                }
+            };
+
+            const resetDecrypt = () => {
+                setDecryptText('');
+                setDecryptPin('');
+                setPlainText('');
+            };
+
+            return (
+                <div className="bg-gray-900 border border-green-500/30 rounded-xl shadow-2xl shadow-green-900/20 overflow-hidden relative">
+                    {/* 背景网格装饰 */}
+                    <div className="absolute inset-0 opacity-5 pointer-events-none" style={{ backgroundImage: 'radial-gradient(#22c55e 1px, transparent 1px)', backgroundSize: '20px 20px' }}></div>
+                    
+                    {/* 顶部 Tab 切换 */}
+                    <div className="flex border-b border-green-500/30 relative z-10">
+                        <button 
+                            onClick={() => setActiveTab('encrypt')}
+                            className={`flex-1 py-4 font-mono font-bold tracking-widest transition-colors ${activeTab === 'encrypt' ? 'bg-green-600/20 text-green-400 border-b-2 border-green-400' : 'text-gray-500 hover:text-green-300'}`}
+                        >
+                            <i className="fa-solid fa-lock mr-2"></i>生成乱码
+                        </button>
+                        <button 
+                            onClick={() => setActiveTab('decrypt')}
+                            className={`flex-1 py-4 font-mono font-bold tracking-widest transition-colors ${activeTab === 'decrypt' ? 'bg-green-600/20 text-green-400 border-b-2 border-green-400' : 'text-gray-500 hover:text-green-300'}`}
+                        >
+                            <i className="fa-solid fa-unlock-keyhole mr-2"></i>还原乱码
+                        </button>
+                    </div>
+
+                    <div className="p-6 relative z-10">
+                        {/* ====== 模式：生成乱码 (加密) ====== */}
+                        {activeTab === 'encrypt' && (
+                            <div className="space-y-4">
+                                {!cipherText ? (
+                                    <>
+                                        <div>
+                                            <label className="block text-xs font-mono mb-2 text-green-500/80">1. 输入想说的话:</label>
+                                            <textarea
+                                                value={encryptText}
+                                                onChange={(e) => setEncryptText(e.target.value)}
+                                                className="w-full h-32 bg-black border border-green-500/50 rounded p-3 text-green-400 font-mono text-sm focus:outline-none focus:border-green-400 resize-none"
+                                                placeholder="输入要加密的机密信息..."
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-mono mb-2 text-green-500/80">2. 设置解锁密码 (纯数字):</label>
+                                            <input
+                                                type="password"
+                                                inputMode="numeric"
+                                                value={encryptPin}
+                                                onChange={(e) => setEncryptPin(e.target.value)}
+                                                className="w-full bg-black border border-green-500/50 rounded p-3 text-green-400 font-mono focus:outline-none focus:border-green-400 tracking-[0.5em] text-center text-xl"
+                                                placeholder="例如: 1024"
+                                            />
+                                        </div>
+                                        {encryptError && <p className="text-red-500 font-mono text-xs text-center">{encryptError}</p>}
+                                        <button 
+                                            onClick={handleEncrypt}
+                                            className="w-full bg-green-600 hover:bg-green-500 text-black font-bold font-mono py-3 rounded mt-2"
+                                        >
+                                            <i className="fa-solid fa-bolt mr-2"></i>转换成乱码
+                                        </button>
+                                    </>
+                                ) : (
+                                    <div className="space-y-4 animate-fade-in">
+                                        <div className="bg-green-900/20 border border-green-500/30 p-3 rounded text-xs text-green-400 text-center">
+                                            转换成功！请复制下方乱码发送到微信。
+                                        </div>
+                                        <textarea 
+                                            readOnly 
+                                            value={cipherText}
+                                            className="w-full h-40 bg-black border border-gray-700 rounded p-3 text-gray-400 font-mono text-xs focus:outline-none resize-none break-all"
+                                        />
+                                        <div className="flex gap-2">
+                                            <button 
+                                                onClick={copyCipher}
+                                                className="flex-1 bg-green-600 hover:bg-green-500 text-black font-bold font-mono py-3 rounded"
+                                            >
+                                                <i className="fa-solid fa-copy mr-2"></i>一键复制
+                                            </button>
+                                            <button 
+                                                onClick={() => {setCipherText(''); setEncryptText(''); setEncryptPin('');}}
+                                                className="flex-1 border border-green-600 text-green-500 hover:bg-green-600/10 font-bold font-mono py-3 rounded"
+                                            >
+                                                重新生成
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* ====== 模式：还原乱码 (解密) ====== */}
+                        {activeTab === 'decrypt' && (
+                            <div className="space-y-4">
+                                {!plainText ? (
+                                    <>
+                                        <div>
+                                            <label className="block text-xs font-mono mb-2 text-green-500/80">1. 粘贴收到的乱码:</label>
+                                            <textarea
+                                                value={decryptText}
+                                                onChange={(e) => setDecryptText(e.target.value)}
+                                                className="w-full h-32 bg-black border border-green-500/50 rounded p-3 text-green-400 font-mono text-xs focus:outline-none focus:border-green-400 resize-none break-all"
+                                                placeholder="在此粘贴微信里的那一长串字符..."
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-mono mb-2 text-green-500/80">2. 输入解锁密码:</label>
+                                            <input
+                                                type="password"
+                                                inputMode="numeric"
+                                                value={decryptPin}
+                                                onChange={(e) => setDecryptPin(e.target.value)}
+                                                className="w-full bg-black border border-green-500/50 rounded p-3 text-green-400 font-mono focus:outline-none focus:border-green-400 tracking-[0.5em] text-center text-xl"
+                                                placeholder="••••"
+                                            />
+                                        </div>
+                                        {decryptError && <p className="text-red-500 font-mono text-xs text-center"><i className="fa-solid fa-triangle-exclamation mr-1"></i>{decryptError}</p>}
+                                        <button 
+                                            onClick={handleDecrypt}
+                                            className="w-full bg-green-600 hover:bg-green-500 text-black font-bold font-mono py-3 rounded mt-2"
+                                        >
+                                            <i className="fa-solid fa-terminal mr-2"></i>执行解密
+                                        </button>
+                                    </>
+                                ) : (
+                                    <div className="space-y-4 animate-fade-in">
+                                        <div className="flex items-center justify-center gap-2 text-green-400 mb-2">
+                                            <i className="fa-solid fa-unlock text-xl"></i>
+                                            <span className="font-bold tracking-widest">解密成功</span>
+                                        </div>
+                                        <div className="w-full min-h-[160px] max-h-[300px] overflow-y-auto bg-black border border-green-500 rounded p-4 shadow-[0_0_15px_rgba(34,197,94,0.1)]">
+                                            <pre className="font-sans text-green-400 whitespace-pre-wrap leading-relaxed text-sm">
+                                                {plainText}
+                                            </pre>
+                                        </div>
+                                        <button 
+                                            onClick={resetDecrypt}
+                                            className="w-full border border-green-600 text-green-500 hover:bg-green-600/10 font-bold font-mono py-3 rounded"
+                                        >
+                                            清空并返回
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
